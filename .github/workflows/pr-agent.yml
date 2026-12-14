@@ -25,10 +25,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Model. Any LiteLLM model works; for OpenAI use e.g. "gpt-..." and OPENAI_KEY instead.
-          config.model: 'anthropic/claude-sonnet-5-5'
-          config.fallback_models: '[]'
+          config.model: 'gemini/gemini-3.8-flash'
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_KEY }}          config.fallback_models: '[]'
           config.custom_model_max_tokens: '200000'
-          ANTHROPIC.KEY: ${{ secrets.ANTHROPIC_KEY }}
           # What runs automatically on each PR
           github_action_config.auto_review: 'true'
           github_action_config.auto_describe: 'true'
