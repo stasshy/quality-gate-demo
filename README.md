@@ -1,113 +1,66 @@
 # quality-gate-demo
 
-A working example of a **two-layer quality gate** for pull requests, running in GitHub Actions.
+A demo project for the shared **[quality gate](https://github.com/stasshy/quality-gate)**: every pull request
+into `main` is checked for Python, C++ and TypeScript/React code quality, then accepted or blocked.
 
-When someone opens a pull request (PR) into `main`, two checks run automatically:
+This repository contains no gate code. It only calls the shared gate:
 
-1. **Rule checks** (no AI): tools check the coding conventions that have exact answers. These **can block** the merge.
-2. **AI review**: [PR-Agent](https://github.com/The-PR-Agent/pr-agent) sends the changes to an LLM (Google Gemini), which reviews the rules that need judgment. These **only comment**; they never block.
+```yaml
+# .github/workflows/quality-gate.yml
+jobs:
+  gate:
+    uses: stasshy/quality-gate/.github/workflows/gate.yml@v1
+    secrets:
+      AI_API_KEY: ${{ secrets.GEMINI_KEY }}
+```
 
-## How it works
+## What happens on a pull request
 
 ```mermaid
 flowchart TD
-    PR["Pull request opened<br/>feature branch into main"]
-    PR --> QG
-    PR --> PA
-    subgraph QG["Quality gate workflow: rule checks, can block"]
-        S["Static checks<br/>ruff, mypy, pytest"]
-        C["Contextual checks<br/>check_pr.py"]
-        D["Decision<br/>one pass or fail result"]
-        S --> D
-        C --> D
-    end
-    subgraph PA["PR Agent workflow: AI review, warns only"]
-        A["PR-Agent<br/>diff + .pr_agent.toml"]
-        G["Gemini model<br/>judges semantic rules"]
-        R["Review comments<br/>findings + suggested fixes"]
-        A --> G --> R
-    end
-    D --> P["PR page<br/>red or green check + AI comments"]
-    R --> P
+    PR["Pull request opened"] --> D["Detect changed languages"]
+    D --> PY["Python<br/>ruff, mypy, vulture"]
+    D --> TS["TypeScript/React<br/>ESLint, tsc, Prettier, knip"]
+    D --> CPP["C++<br/>clang-tidy, clang-format, cppcheck"]
+    D --> X["Cross-language<br/>lizard, jscpd, Semgrep, gitleaks, PR checks"]
+    D --> DEP["Dependencies and CodeQL"]
+    PR --> AI["AI review (PR-Agent)<br/>semantic rules, comments only"]
+    PY --> C["Decision<br/>changed lines only, Warn or Block"]
+    TS --> C
+    CPP --> C
+    X --> C
+    DEP --> C
+    C --> R["Inline comments + summary<br/>check passes or blocks the merge"]
 ```
 
-Step by step:
+## Project layout
 
-1. **Trigger.** Opening, updating or reopening a PR into `main` starts both workflows in `.github/workflows/`.
-2. **Quality gate workflow** (`quality-gate.yml`), on a fresh GitHub-hosted Linux machine:
-   - **Static checks** run on the changed Python files: Ruff (style rules), Ruff format (layout), mypy (types) and pytest (tests). Rules and limits come from `pyproject.toml`.
-   - **Contextual checks** run `tools/quality_gate/check_pr.py`, which compares the PR with `main`: PR size, file length, source changed without tests, new dependencies. Limits come from `quality-gate.yml`.
-   - **Decision** waits for both. If either failed and `enforce: true`, it fails. Make this check *required* so it blocks merging.
-3. **PR Agent workflow** (`pr-agent.yml`) runs in parallel: PR-Agent collects the diff and the instructions in `.pr_agent.toml`, sends them to Gemini, and posts the answer as review comments, a summary and suggested fixes.
-4. **Result.** The PR page shows the red or green checks and the AI comments.
-
-## What is checked
-
-| Layer | Rules | Tool | Can block? |
-| --- | --- | --- | --- |
-| Static | line length (100), single quotes, formatting, naming, Google docstrings, complexity (15), parameters (8), bare/broad `except`, `print`, TODO without ticket, magic numbers, type errors, tests pass | Ruff, mypy, pytest | Yes |
-| Contextual | PR size (warn 400 / block 1000 lines), file length and legacy growth, source changed without tests, new dependencies | `check_pr.py` | Yes |
-| Semantic (AI) | meaningful names, single responsibility, logic in the wrong layer, docstring accuracy, duplicated helpers, Zen of Python | PR-Agent + Gemini | No, warn only |
-
-The full list, with every threshold and severity, is in [`quality-gate.yml`](quality-gate.yml).
-
-## Files
-
-| File | Purpose | Used by |
+| Folder | Language | Notes |
 | --- | --- | --- |
-| `quality-gate.yml` | Rule catalog: every rule, limit and severity; the `enforce` switch | `check_pr.py`, decision job, people |
-| `pyproject.toml` | Ruff and mypy settings (line length, quote style, enabled rules) | Static checks |
-| `tools/quality_gate/check_pr.py` | PR-wide rules: size, tests, dependencies | Contextual checks |
-| `.github/workflows/quality-gate.yml` | Instructions for the rule-checking workflow | GitHub Actions |
-| `.github/workflows/pr-agent.yml` | Instructions for the AI workflow, including model and key | GitHub Actions |
-| `.pr_agent.toml` | Instructions for the AI: which rules to review and how to write comments | PR-Agent |
-| `src/orders/`, `tests/` | Example project code and its tests | Checked by the gate |
-| `requirements.txt`, `requirements-dev.txt` | Project and tool dependencies | Workflows |
+| `src/orders/`, `tests/` | Python | pricing helpers and their tests |
+| `cpp/` | C++ (CMake) | discount library, follows the team C++ conventions |
+| `web/` | TypeScript/React | price formatting and a `PriceTag` component |
 
-## Where to change things
+## Files that configure the gate
 
-- **A rule's limit, or whether it blocks:** `quality-gate.yml` and `pyproject.toml`
-- **What the AI looks for:** `.pr_agent.toml`
-- **Which AI model is used:** `config.model` in `.github/workflows/pr-agent.yml` (any model PR-Agent supports, for example OpenAI, Anthropic or Groq, with the matching key)
-- **Shadow mode** (everything reports, nothing blocks): set `enforce: false` in `quality-gate.yml`
+| File | Purpose |
+| --- | --- |
+| `.github/workflows/quality-gate.yml` | Calls the shared gate (the only workflow file) |
+| `quality-gate.yml` | Project settings: `enforce`, where each language lives, rule overrides |
+| `AGENTS.md`, `CLAUDE.md` | The rules in short form for AI coding tools |
+| `.github/copilot-instructions.md` | The same rules for Copilot review |
+| `.pre-commit-config.yaml`, `.clang-format` | Local formatting and secret checks before each commit |
+
+All of these except `quality-gate.yml` are generated from the rules with one command (see the gate repo).
 
 ## Setup
 
-1. Add the repository secret `GEMINI_KEY` (Settings → Secrets and variables → Actions). Get a key at [Google AI Studio](https://aistudio.google.com/apikey).
-2. Settings → Actions → General: allow all actions, and give workflows read and write permissions.
-3. To block merges: Settings → Branches → add a rule for `main` → *Require status checks to pass* → select **Quality gate / decision**.
+1. Repository secret `GEMINI_KEY` (Settings → Secrets and variables → Actions) for the AI review.
+2. Settings → Actions → General: allow all actions; workflow permissions read and write.
+3. Settings → Branches → rule for `main` → require the **gate / decision** check.
+4. Optional, locally: `pip install pre-commit && pre-commit install`.
 
-## Fixing findings
+## Try it
 
-- **Rule findings:** many are fixed automatically by running `ruff check --fix .` and `ruff format .` locally.
-- **AI findings:** comment `/improve` on the PR to get concrete suggested code changes.
-
-## Commands on a PR
-
-Write one of these as a PR comment to run PR-Agent again:
-
-| Command | What it does |
-| --- | --- |
-| `/review` | Reviews the PR against the semantic rules |
-| `/improve` | Suggests concrete code fixes |
-| `/describe` | Writes a PR title and description |
-| `/ask "question"` | Answers a question about the PR |
-
-## Overrides
-
-A tech lead adds a label to the PR:
-
-- `large-pr` allows a PR over 1000 changed lines
-- `deps-approved` allows new packages in `requirements.txt`
-
-## Run the checks locally
-
-```bash
-pip install -r requirements-dev.txt
-ruff check . && ruff format --check . && mypy src && pytest -q
-python tools/quality_gate/check_pr.py --base origin/main
-```
-
-## Demo
-
-PR #1 (`feature/order-report`) adds `src/orders/report.py`, which breaks the rules on purpose. The rule checks block it (30 Ruff findings, missing tests, a new dependency) and the AI review flags the semantic problems (vague names, a function doing four jobs, an inaccurate docstring, wrong-layer I/O, deep nesting).
+Open a PR from `feature/all-languages`: it breaks rules in all three languages on purpose. The gate blocks it
+and explains every finding. Or make your own branch, add a `print()` or a `console.log()`, and open a PR.

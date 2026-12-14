@@ -4,49 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = []
 
-[tool.ruff]
-line-length = 100
-target-version = "py311"
-src = ["src"]
-
-[tool.ruff.format]
-quote-style = "single"
-indent-style = "space"
-
-[tool.ruff.lint]
-select = [
-    "E", "W", "F",   # pycodestyle + pyflakes (E501 = line length)
-    "N",             # PEP 8 naming
-    "D",             # docstrings
-    "Q",             # quotes
-    "C90",           # cyclomatic complexity
-    "PLR0913",       # too many parameters
-    "PLR2004",       # magic numbers
-    "E722", "BLE001", "S110",  # bare except, broad except, try-except-pass
-    "T20",           # print / pprint left in code
-    "TD003",         # TODO without a ticket link
-    "I",             # import order
-]
-ignore = ["D203", "D213"]  # conflict with the Google convention
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "PLR2004"]
-"tools/**" = ["T20"]
-
-[tool.ruff.lint.pydocstyle]
-convention = "google"
-
-[tool.ruff.lint.flake8-quotes]
-inline-quotes = "single"
-
-[tool.ruff.lint.mccabe]
-max-complexity = 15
-
-[tool.ruff.lint.pylint]
-max-args = 8
-
-[tool.ruff.lint.isort]
-known-first-party = ["orders"]
+# Lint and format rules come from the shared quality gate (quality-gate.yml),
+# so they are not repeated here. Editors can use: ruff --config <gate>/defaults/...
 
 [tool.mypy]
 python_version = "3.11"

@@ -1,110 +1,27 @@
-# Deterministic layer of the quality gate.
-# Static checks (ruff, mypy, tests) + contextual checks (check_pr.py) -> one "Quality gate" result.
-# Mark the "Quality gate / decision" check as required in branch protection to make it block merges.
+# Quality gate: all checks live in the shared gate repo (stasshy/quality-gate).
+# This file only calls it. Rules can be tuned in quality-gate.yml at the repo root.
 name: Quality gate
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+  issue_comment:          # lets you type /review, /improve, /describe or /ask on a PR
+    types: [created]
 
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
 
 concurrency:
-  group: quality-gate-${{ github.event.pull_request.number }}
+  group: quality-gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: true
 
 jobs:
-  static:
-    name: Static checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-
-      - name: Install tools
-        run: pip install -r requirements-dev.txt
-
-      - name: Find changed Python files
-        id: changed
-        run: |
-          files=$(git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- '*.py' | tr '\n' ' ')
-          echo "files=$files" >> "$GITHUB_OUTPUT"
-          echo "Changed Python files: ${files:-none}"
-
-      - name: Lint (ruff check)
-        if: steps.changed.outputs.files != ''
-        run: ruff check --output-format=github ${{ steps.changed.outputs.files }}
-
-      - name: Format (ruff format)
-        if: (success() || failure()) && steps.changed.outputs.files != ''
-        run: ruff format --check --diff ${{ steps.changed.outputs.files }}
-
-      - name: Types (mypy)
-        if: (success() || failure()) && steps.changed.outputs.files != ''
-        run: mypy ${{ steps.changed.outputs.files }}
-
-      - name: Tests (pytest)
-        if: success() || failure()
-        run: pytest -q
-
-  contextual:
-    name: Contextual checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install PyYAML
-        run: pip install pyyaml==6.0.3
-
-      - name: PR size, file length, tests, dependencies
-        run: python tools/quality_gate/check_pr.py --base "origin/${{ github.base_ref }}"
-
-  decision:
-    name: decision
-    needs: [static, contextual]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Pass or fail the PR
-        env:
-          STATIC: ${{ needs.static.result }}
-          CONTEXTUAL: ${{ needs.contextual.result }}
-        run: |
-          enforce=$(grep -E '^enforce:' quality-gate.yml | awk '{print $2}')
-          {
-            echo "## Quality gate"
-            echo ""
-            echo "| Layer | Result |"
-            echo "| --- | --- |"
-            echo "| Static checks | $STATIC |"
-            echo "| Contextual checks | $CONTEXTUAL |"
-            echo "| AI review (PR-Agent) | see the PR-Agent comment (warn only) |"
-            echo ""
-            echo "enforce: $enforce"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$STATIC" != "success" ] || [ "$CONTEXTUAL" != "success" ]; then
-            if [ "$enforce" = "true" ]; then
-              echo "::error title=Quality gate::Block findings present. See the annotations and the job summaries."
-              exit 1
-            fi
-            echo "::warning title=Quality gate::Findings present, but enforce is false (shadow mode)."
-          fi
-          echo "Quality gate passed."
+  gate:
+    uses: stasshy/quality-gate/.github/workflows/gate.yml@v1
+    with:
+      gate-ref: v1
+    secrets:
+      AI_API_KEY: ${{ secrets.GEMINI_KEY }}
