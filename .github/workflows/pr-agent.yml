@@ -1,6 +1,6 @@
 # AI layer of the quality gate: open-source PR-Agent reviews the semantic rules.
 # It comments only (warn); the "Quality gate" workflow decides pass or fail.
-# Needs the repository secret ANTHROPIC_KEY (or switch to OPENAI_KEY, see below).
+# Needs the repository secret GEMINI_KEY.
 name: PR Agent
 
 on:
@@ -21,14 +21,13 @@ jobs:
     steps:
       - name: PR Agent action step
         id: pragent
-        uses: the-pr-agent/pr-agent@main   # pin later: docker://pragent/pr-agent:<version>-github_action
+        uses: the-pr-agent/pr-agent@main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Model. Any LiteLLM model works; for OpenAI use e.g. "gpt-..." and OPENAI_KEY instead.
           config.model: 'gemini/gemini-3.8-flash'
-          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_KEY }}          config.fallback_models: '[]'
+          config.fallback_models: '[]'
           config.custom_model_max_tokens: '200000'
-          # What runs automatically on each PR
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_KEY }}
           github_action_config.auto_review: 'true'
           github_action_config.auto_describe: 'true'
           github_action_config.auto_improve: 'true'
