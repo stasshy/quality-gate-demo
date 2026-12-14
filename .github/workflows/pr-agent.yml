@@ -1,0 +1,36 @@
+# AI layer of the quality gate: open-source PR-Agent reviews the semantic rules.
+# It comments only (warn); the "Quality gate" workflow decides pass or fail.
+# Needs the repository secret ANTHROPIC_KEY (or switch to OPENAI_KEY, see below).
+name: PR Agent
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:   # lets you type /review, /improve, /describe, /ask "..." on the PR
+
+jobs:
+  pr_agent_job:
+    if: ${{ github.event.sender.type != 'Bot' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: PR Agent action step
+        id: pragent
+        uses: the-pr-agent/pr-agent@main   # pin later: docker://pragent/pr-agent:<version>-github_action
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Model. Any LiteLLM model works; for OpenAI use e.g. "gpt-..." and OPENAI_KEY instead.
+          config.model: 'anthropic/claude-sonnet-5-5'
+          config.fallback_models: '[]'
+          config.custom_model_max_tokens: '200000'
+          ANTHROPIC.KEY: ${{ secrets.ANTHROPIC_KEY }}
+          # What runs automatically on each PR
+          github_action_config.auto_review: 'true'
+          github_action_config.auto_describe: 'true'
+          github_action_config.auto_improve: 'true'
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize"]'

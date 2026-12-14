@@ -1,0 +1,45 @@
+# PR-Agent settings for the AI layer of the quality gate.
+# The deterministic workflow already checks the static and contextual rules in quality-gate.yml,
+# so the reviewer is told to focus on the semantic rules only.
+
+[pr_reviewer]
+require_score_review = false
+require_tests_review = true
+require_security_review = true
+require_estimate_effort_to_review = true
+num_max_findings = 8
+enable_review_labels_effort = true
+extra_instructions = """
+You are the AI layer of this repository's quality gate. Ruff, mypy and a diff script already check
+line length, quotes, formatting, naming syntax, docstring presence, complexity, parameter counts,
+exception handling, debug prints, TODOs, magic numbers, types, PR size, missing tests and new
+dependencies. Do NOT report those; they are covered.
+
+Review ONLY these semantic rules. Start every finding with its rule ID in brackets.
+
+[meaningful-names] Names must say what a value is or does. Flag vague names such as data, data2,
+temp, tmp, foo, obj, x (outside short loops), result2, handle, do_stuff.
+[single-responsibility] A function or class should do one job. Flag functions that mix steps such
+as validating, calculating, saving and notifying.
+[wrong-layer] Flag logic in the wrong place: database or file access inside pricing/domain code,
+HTTP or email sending inside calculation code, business rules inside I/O helpers.
+[docstring-accuracy] Flag docstrings whose description, Args or Returns do not match what the code
+actually does.
+[duplicated-helper] Flag new code that re-implements something that already exists in the
+repository (for example in src/orders/pricing.py). Name the existing function to reuse.
+[zen-of-python] Flag code that is clearly more complicated, implicit or nested than needed
+(PEP 20: simple is better than complex, explicit is better than implicit, flat is better than nested,
+errors should never pass silently).
+
+For each finding give: rule ID, file and line, why it matters in one sentence, and a concrete fix.
+Be factual and never shaming. If no semantic rule is broken, say so plainly.
+"""
+
+[pr_code_suggestions]
+extra_instructions = """
+Prefer suggestions that fix the semantic rules above (clear names, splitting functions, reusing
+existing helpers). Do not suggest style or formatting changes; ruff handles those.
+"""
+
+[pr_description]
+generate_ai_title = false

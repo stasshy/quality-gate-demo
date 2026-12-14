@@ -1,0 +1,44 @@
+# Single source of truth for the quality gate.
+# CI, the check script and the PR-Agent instructions all follow these rules.
+#
+# severity: block -> fails the "Quality gate" check (when enforce is true)
+#           warn  -> comment only
+# method:   tool   -> a deterministic linter (configured in pyproject.toml)
+#           script -> tools/quality_gate/check_pr.py
+#           llm    -> PR-Agent, using the instructions in .pr_agent.toml
+
+enforce: true   # set to false for shadow mode: everything reports, nothing blocks
+
+labels:
+  large_pr: large-pr            # allows a PR above pr_size.block
+  deps_approved: deps-approved  # allows new dependencies
+  false_positive: false-positive
+
+rules:
+  # ---- Static: checked by ruff (thresholds live in pyproject.toml) ----
+  line-length:        {method: tool, tool: ruff E501, limit: 100, severity: block}
+  quotes:             {method: tool, tool: ruff Q000 / ruff format, style: single, severity: block}
+  formatting:         {method: tool, tool: ruff format --check, severity: block}
+  naming:             {method: tool, tool: ruff N, severity: block}
+  docstrings:         {method: tool, tool: ruff D (google), severity: block}
+  complexity:         {method: tool, tool: ruff C901, limit: 15, severity: block}
+  parameters:         {method: tool, tool: ruff PLR0913, limit: 8, severity: block}
+  exception-handling: {method: tool, tool: ruff E722 BLE001 S110, severity: block}
+  debug-output:       {method: tool, tool: ruff T20, severity: block}
+  todo-without-ticket: {method: tool, tool: ruff TD003, severity: block}
+  magic-numbers:      {method: tool, tool: ruff PLR2004, severity: block}
+  type-errors:        {method: tool, tool: mypy, severity: block}
+
+  # ---- Contextual: checked by the script against the PR diff ----
+  pr-size:            {method: script, warn: 400, block: 1000, override_label: large-pr}
+  file-length:        {method: script, warn: 500, block: 1000}
+  source-without-tests: {method: script, severity: block}
+  new-dependency:     {method: script, manifests: [requirements.txt, pyproject.toml], severity: block, override_label: deps-approved}
+
+  # ---- Semantic: checked by the PR-Agent LLM reviewer (warn only) ----
+  meaningful-names:      {method: llm, severity: warn}
+  single-responsibility: {method: llm, severity: warn}
+  wrong-layer:           {method: llm, severity: warn}
+  docstring-accuracy:    {method: llm, severity: warn}
+  duplicated-helper:     {method: llm, severity: warn}
+  zen-of-python:         {method: llm, severity: warn}
