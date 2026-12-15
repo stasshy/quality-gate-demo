@@ -58,3 +58,4 @@ jobs:
       - uses: stasshy/quality-gate/ai-review@v1
         with:
           api-key: ${{ secrets.GEMINI_KEY }}
+          fallback-models: '["gemini/gemini-3.7-flash", "gemini/gemini-3.5-flash"]'
