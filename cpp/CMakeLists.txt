@@ -4,7 +4,7 @@ project(orders_cpp LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(orders_cpp src/discount.cpp)
+add_library(orders_cpp src/discount.cpp src/legacy_report.cpp)
 target_include_directories(orders_cpp PUBLIC include)
 
 enable_testing()
